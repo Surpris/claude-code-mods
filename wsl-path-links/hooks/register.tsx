@@ -5,8 +5,9 @@ import type { Viewed } from '../types'
 
 // Local paths in Claude's replies become links. A plain click on one is
 // answered here (fullscreen terminal): a file is shown in a viewer pane
-// beside the transcript, as /diff shows its diff; a directory opens in
-// Windows Explorer as \\wsl.localhost\<distro>\... .
+// beside the transcript, as /diff shows its diff; an image file opens in its
+// Windows default app, and a directory in Windows Explorer, both as
+// \\wsl.localhost\<distro>\... .
 
 const PANE = 'wsl-path-viewer'
 const viewed = atom({ plugin: 'wsl-path-links', key: 'viewed' } as const, null as Viewed, {
@@ -40,6 +41,18 @@ function absolute(path: string, { home }: LinkOptions): string {
 
 function fileUrl(path: string): string {
   return 'file://' + path.split('/').map(encodeURIComponent).join('/')
+}
+
+// Files a terminal pane cannot draw as text, handed to Windows instead.
+const IMAGE = /\.(png|jpe?g|gif|bmp|webp|svg|ico|tiff?|avif|heic)$/i
+
+export function isImage(path: string): boolean {
+  return IMAGE.test(path)
+}
+
+// The path Windows opens a WSL file or directory by.
+export function windowsPath(path: string, { distro }: LinkOptions): string {
+  return `\\\\wsl.localhost\\${distro}${path.replace(/\//g, '\\')}`
 }
 
 // A sentence-ending dot or comma is not part of the path.
@@ -117,9 +130,8 @@ export const register: Register = on => {
       }
       try {
         const stat = await $.fs.stat(path)
-        if (stat.kind === 'dir') {
-          const win = `\\\\wsl.localhost\\${o.distro}${path.replace(/\//g, '\\')}`
-          await $.process.run(['explorer.exe', win])
+        if (stat.kind === 'dir' || isImage(path)) {
+          await $.process.run(['explorer.exe', windowsPath(path, o)])
           return
         }
         await update($, viewed, () => ({ path }))
